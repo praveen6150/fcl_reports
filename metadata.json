@@ -1,0 +1,6 @@
+{
+  "name": "Falcon Chemicals - Enterprise Reporting Portal",
+  "description": "Executive reporting portal and Oracle reports dashboard redesign for Falcon Chemicals (L.L.C.), optimized for 18.5\" displays.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
