@@ -1,6 +1,14 @@
+export const DEFAULT_ORACLE_SERVER = 'http://192.168.100.202:8080';
+
 export function getStoredServerUrl(): string {
-  if (typeof window === 'undefined') return '';
-  return localStorage.getItem('falcon_server_url') || '';
+  if (typeof window === 'undefined') return DEFAULT_ORACLE_SERVER;
+  const stored = localStorage.getItem('falcon_server_url');
+  if (stored === null) {
+    // Default to port 8080 as required by user
+    localStorage.setItem('falcon_server_url', DEFAULT_ORACLE_SERVER);
+    return DEFAULT_ORACLE_SERVER;
+  }
+  return stored;
 }
 
 export function setStoredServerUrl(url: string): void {

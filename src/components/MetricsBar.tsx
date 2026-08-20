@@ -9,8 +9,11 @@ import {
   Filter, 
   Flame, 
   Activity, 
-  Users 
+  Users,
+  ShieldCheck,
+  UserCheck
 } from 'lucide-react';
+import { UserAccount } from '../types';
 
 interface MetricsBarProps {
   totalModules: number;
@@ -21,6 +24,8 @@ interface MetricsBarProps {
   statusFilter: 'all' | 'live' | 'soon';
   setStatusFilter: (s: 'all' | 'live' | 'soon') => void;
   categories: { id: string; name: string }[];
+  currentUser?: UserAccount | null;
+  onOpenAdminPortal?: () => void;
 }
 
 export function MetricsBar({
@@ -32,16 +37,36 @@ export function MetricsBar({
   statusFilter,
   setStatusFilter,
   categories,
+  currentUser,
+  onOpenAdminPortal,
 }: MetricsBarProps) {
+  const isAdmin = currentUser?.role === 'admin';
+
   return (
     <div className="mb-4 flex flex-col gap-3">
+      {/* Active User RBAC Scope Banner if not admin */}
+      {currentUser && !isAdmin && (
+        <div className="px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-blue-900">
+            <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              Logged in as <strong>{currentUser.fullName}</strong> ({currentUser.department}) &bull; Showing{' '}
+              <strong className="text-blue-700 font-mono">{totalModules}</strong> administrator-assigned reports.
+            </span>
+          </div>
+          <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10.5px] font-mono font-bold uppercase">
+            Scoped Access
+          </span>
+        </div>
+      )}
+
       {/* 4 Professional Polish Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Total Modules Card */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-              Total Reports
+              {isAdmin ? 'Total Reports' : 'Assigned Reports'}
             </p>
             <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
               <Layers className="w-3.5 h-3.5" />
@@ -51,7 +76,7 @@ export function MetricsBar({
             {totalModules}
           </h3>
           <div className="mt-2 flex items-center gap-1.5 text-blue-600 text-[11px] font-semibold">
-            <span>6 Enterprise Divisions</span>
+            <span>{categories.length} Accessible Divisions</span>
           </div>
         </div>
 
@@ -77,7 +102,7 @@ export function MetricsBar({
           </h3>
           <div className="mt-2 flex items-center gap-1 text-emerald-600 text-[11px] font-bold">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>100% Ready for Execution</span>
+            <span>Port 8080 Live Execution</span>
           </div>
         </div>
 
@@ -121,7 +146,7 @@ export function MetricsBar({
           </h3>
           <div className="mt-2 flex items-center gap-1 text-emerald-600 text-[11px] font-bold">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>Port 8080 • 2ms Latency</span>
+            <span>Port 8080 &bull; LAN Ready</span>
           </div>
         </div>
       </div>
@@ -196,3 +221,4 @@ export function MetricsBar({
     </div>
   );
 }
+

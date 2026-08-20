@@ -10,6 +10,7 @@ interface QuickLauncherProps {
   onSelectReport: (report: ReportItem, action?: 'live' | 'preview') => void;
   serverUrl?: string;
   launchMode?: 'direct' | 'tab' | 'preview';
+  customRoutes?: Record<string, string>;
 }
 
 export function QuickLauncher({
@@ -18,6 +19,7 @@ export function QuickLauncher({
   onSelectReport,
   serverUrl,
   launchMode = 'direct',
+  customRoutes = {},
 }: QuickLauncherProps) {
   const displayItems = favoriteReports.length > 0 ? favoriteReports : popularReports.slice(0, 4);
   const isCustomFavorites = favoriteReports.length > 0;
@@ -45,7 +47,8 @@ export function QuickLauncher({
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {displayItems.map((item) => {
-          const fullLiveUrl = resolveReportUrl(item.url, serverUrl);
+          const reportRoute = customRoutes[item.id] || item.url;
+          const fullLiveUrl = resolveReportUrl(reportRoute, serverUrl);
 
           return (
             <div

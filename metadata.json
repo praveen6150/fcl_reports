@@ -1,6 +1,6 @@
 {
   "name": "Falcon Chemicals - Enterprise Reporting Portal",
-  "description": "Executive reporting portal and Oracle reports dashboard redesign for Falcon Chemicals (L.L.C.), optimized for 18.5\" displays.",
+  "description": "Executive reporting portal and Oracle 11g (Port 8080) reports gateway redesign for Falcon Chemicals (L.L.C.) with Role-Based Access Control (RBAC) Admin Suite, optimized for 18.5\" displays.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

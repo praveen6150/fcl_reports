@@ -41,6 +41,7 @@ interface CategoryCardProps {
   onToggleFavorite: (id: string) => void;
   serverUrl?: string;
   launchMode?: 'direct' | 'tab' | 'preview';
+  customRoutes?: Record<string, string>;
 }
 
 // Icon mapping helper
@@ -81,6 +82,7 @@ export function CategoryCard({
   onToggleFavorite,
   serverUrl,
   launchMode = 'direct',
+  customRoutes = {},
 }: CategoryCardProps) {
   const liveCount = category.reports.filter((r) => r.status === 'live').length;
   const totalCount = category.reports.length;
@@ -110,7 +112,8 @@ export function CategoryCard({
         {category.reports.map((report) => {
           const isLive = report.status === 'live';
           const isFav = favorites.includes(report.id);
-          const fullLiveUrl = resolveReportUrl(report.url, serverUrl);
+          const reportRoute = customRoutes[report.id] || report.url;
+          const fullLiveUrl = resolveReportUrl(reportRoute, serverUrl);
 
           return (
             <div

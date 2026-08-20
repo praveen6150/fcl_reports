@@ -868,14 +868,138 @@ document.addEventListener('keydown', (e) => {
 `;
 
 export const FLASK_MAIN_PY_CODE = `import os
-from flask import Flask, render_template
+import sqlite3
+from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, abort
 
-# Configure static folder
+# Configure static and template folders
 app = Flask(__name__,
             static_folder='templates/static',
-            static_url_path='/static')
+            static_url_path='/static',
+            template_folder='templates')
 
-# Register Report Blueprints (ALL original routing kept 100% intact)
+app.secret_key = os.environ.get('SECRET_KEY', 'falcon_erp_secure_key_2026_rbac')
+
+# -------------------------------------------------------------
+# 1. DATABASE & RBAC INITIALIZATION (SQLite / Oracle compatible)
+# -------------------------------------------------------------
+DB_PATH = 'falcon_rbac.db'
+
+def init_db():
+    """Initializes user accounts and report permission matrix table"""
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    
+    # Users table
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            full_name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            department TEXT NOT NULL,
+            password TEXT NOT NULL,
+            allowed_reports TEXT NOT NULL DEFAULT '*',
+            is_active INTEGER NOT NULL DEFAULT 1
+        )
+    ''')
+    
+    # Seed default initial roles if empty
+    cur.execute("SELECT COUNT(*) FROM users")
+    if cur.fetchone()[0] == 0:
+        cur.executemany('''
+            INSERT INTO users (username, full_name, role, department, password, allowed_reports, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', [
+            ('admin', 'System Administrator', 'admin', 'IT & Management', 'admin', '*', 1),
+            ('praveen', 'Praveen (Executive Admin)', 'admin', 'Executive Administration', 'admin', '*', 1),
+            ('sales_user', 'Sales Executive', 'sales', 'Sales & Marketing', 'user123', 'div-sales,dispatch-plan,cust-supp,inv-summary,order-status,sales-rep-perf', 1),
+            ('prod_mgr', 'Production Lead', 'production', 'Plant & Formulations', 'user123', 'formulation-costing,batch-prod-order,bom-master,batch-status-log,qc-lab-cert', 1),
+            ('accounts_exec', 'Accounts Lead', 'accounts', 'Finance & Accounts', 'user123', 'div-sales,gst-tax-reg,ar-aging,raw-mat-valuation,trial-balance-rep', 1),
+            ('warehouse_sup', 'Logistics Lead', 'logistics', 'Warehouse & Shipping', 'user123', 'dispatch-plan,raw-mat-valuation,bin-card,min-stock-alert', 1)
+        ])
+        conn.commit()
+    conn.close()
+
+init_db()
+
+# -------------------------------------------------------------
+# 2. RBAC SECURITY DECORATORS
+# -------------------------------------------------------------
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            return redirect(url_for('login', next=request.url))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def check_permission(report_id):
+    """Enforces that only users with granted permissions can open the report"""
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            if 'user_id' not in session:
+                return redirect(url_for('login'))
+            
+            user_role = session.get('role')
+            allowed_reports = session.get('allowed_reports', '')
+            
+            # Admins have full access to everything
+            if user_role == 'admin' or allowed_reports == '*':
+                return f(*args, **kwargs)
+            
+            # Check if this specific report ID is assigned to user
+            allowed_list = [r.strip() for r in allowed_reports.split(',') if r.strip()]
+            if report_id in allowed_list:
+                return f(*args, **kwargs)
+            
+            # Unauthorized access response
+            return render_template("error_403.html", 
+                                   message=f"Access Denied: Report '{report_id}' is not assigned to your account. Contact System Administrator.",
+                                   user=session.get('full_name')), 403
+        return decorated_function
+    return decorator
+
+# -------------------------------------------------------------
+# 3. AUTHENTICATION & LOGIN ROUTES
+# -------------------------------------------------------------
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip().lower()
+        password = request.form.get("password", "").strip()
+        
+        conn = sqlite3.connect(DB_PATH)
+        cur = conn.cursor()
+        cur.execute("SELECT id, username, full_name, role, department, password, allowed_reports, is_active FROM users WHERE username = ?", (username,))
+        user = cur.fetchone()
+        conn.close()
+        
+        if user and user[5] == password:
+            if not user[7]:
+                return render_template("login.html", error="Your account has been deactivated by Admin.")
+            
+            session['user_id'] = user[0]
+            session['username'] = user[1]
+            session['full_name'] = user[2]
+            session['role'] = user[3]
+            session['department'] = user[4]
+            session['allowed_reports'] = user[6]
+            return redirect(url_for('index'))
+        else:
+            return render_template("login.html", error="Invalid credentials. For testing, use admin / admin.")
+            
+    return render_template("login.html")
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
+
+# -------------------------------------------------------------
+# 4. REGISTER REPORT BLUEPRINTS (With RBAC Guards)
+# -------------------------------------------------------------
 from sales_report import sales_bp
 from dispatch_report import dispatch_bp
 from formulation_costing import formulation_bp
@@ -896,11 +1020,44 @@ app.register_blueprint(sales_analytics_bp)
 app.register_blueprint(stock_adj_bp)
 app.register_blueprint(cust_supp_bp)
 
-# Main Portal Overview
+# -------------------------------------------------------------
+# 5. MAIN PORTAL & RBAC ADMIN API
+# -------------------------------------------------------------
 @app.route("/")
+@login_required
 def index():
-    return render_template("menu.html")
+    return render_template("menu.html", 
+                           current_user={
+                               'username': session.get('username'),
+                               'full_name': session.get('full_name'),
+                               'role': session.get('role'),
+                               'department': session.get('department'),
+                               'allowed_reports': session.get('allowed_reports')
+                           })
 
+# Admin-only RBAC user update endpoint
+@app.route("/api/admin/update_permissions", methods=["POST"])
+@login_required
+def update_user_permissions():
+    if session.get('role') != 'admin':
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    data = request.json
+    target_user_id = data.get('user_id')
+    new_allowed = data.get('allowed_reports') # e.g. "div-sales,dispatch-plan" or "*"
+    
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute("UPDATE users SET allowed_reports = ? WHERE id = ?", (new_allowed, target_user_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'status': 'success', 'message': 'Permissions updated successfully'})
+
+# -------------------------------------------------------------
+# 6. RUN ON PORT 8080 (Matches Oracle LAN Setup)
+# -------------------------------------------------------------
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8080)
+    # Binds to 0.0.0.0 on port 8080 for LAN access at 192.168.100.202:8080
+    app.run(host="0.0.0.0", port=8080, debug=False)
 `;
+

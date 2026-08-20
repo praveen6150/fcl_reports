@@ -6,13 +6,33 @@ import { QuickLauncher } from './components/QuickLauncher';
 import { ReportModal } from './components/ReportModal';
 import { CodeExportModal } from './components/CodeExportModal';
 import { ServerSettingsModal } from './components/ServerSettingsModal';
-import { PORTAL_CATEGORIES, SYSTEM_METRICS } from './data/portalData';
-import { ReportItem, ThemeMode, ScreenFitMode, CategoryGroup } from './types';
+import { AdminPortal } from './components/AdminPortal';
+import { LoginModal } from './components/LoginModal';
+import { PORTAL_CATEGORIES } from './data/portalData';
+import { 
+  ReportItem, 
+  ThemeMode, 
+  ScreenFitMode, 
+  CategoryGroup, 
+  UserAccount, 
+  AuditLogItem 
+} from './types';
 import { 
   getStoredServerUrl, 
   getStoredLaunchMode, 
   resolveReportUrl 
 } from './utils/serverConfig';
+import { 
+  getStoredUsers, 
+  saveStoredUsers, 
+  getCurrentUser, 
+  setCurrentUser, 
+  getStoredAuditLogs, 
+  addAuditLog, 
+  getCustomReportRoutes, 
+  saveCustomReportRoutes,
+  hasReportAccess 
+} from './data/authData';
 import { 
   Building2, 
   Sparkles, 
@@ -26,7 +46,10 @@ import {
   Info,
   Server,
   ExternalLink,
-  CheckCircle2
+  CheckCircle2,
+  Lock,
+  Sliders,
+  UserCheck
 } from 'lucide-react';
 
 export default function App() {
@@ -38,10 +61,49 @@ export default function App() {
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [isCodeExportOpen, setIsCodeExportOpen] = useState(false);
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  
+  // RBAC Admin and Auth Modals
+  const [isAdminPortalOpen, setIsAdminPortalOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+
+  // Users & Auth State
+  const [users, setUsers] = useState<UserAccount[]>(() => getStoredUsers());
+  const [currentUser, setCurUser] = useState<UserAccount | null>(() => getCurrentUser());
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(() => getStoredAuditLogs());
+  const [customRoutes, setCustomRoutes] = useState<Record<string, string>>(() => getCustomReportRoutes());
 
   // Server URL & Launch mode configuration
   const [serverUrl, setServerUrl] = useState<string>(() => getStoredServerUrl());
   const [launchMode, setLaunchMode] = useState<'direct' | 'tab' | 'preview'>(() => getStoredLaunchMode());
+
+  // Save changes to current user
+  const handleUserChange = (user: UserAccount | null) => {
+    setCurUser(user);
+    setCurrentUser(user);
+    if (user) {
+      addAuditLog({
+        username: user.username,
+        action: 'SWITCH_USER',
+        details: `Active session switched to ${user.fullName} (${user.role.toUpperCase()})`,
+        type: 'auth',
+      });
+      setAuditLogs(getStoredAuditLogs());
+    }
+  };
+
+  const handleLogout = () => {
+    if (currentUser) {
+      addAuditLog({
+        username: currentUser.username,
+        action: 'USER_LOGOUT',
+        details: `User ${currentUser.username} signed out`,
+        type: 'auth',
+      });
+    }
+    setCurUser(null);
+    setCurrentUser(null);
+    setIsLoginModalOpen(true);
+  };
 
   // Favorites state persisted in localStorage
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -65,8 +127,25 @@ export default function App() {
     );
   };
 
-  // Central report selection and launch handler
+  // Central report selection and launch handler with RBAC permission check
   const handleSelectReport = (report: ReportItem, explicitAction?: 'live' | 'preview') => {
+    // Permission check
+    if (!hasReportAccess(currentUser, report.id)) {
+      alert(`Access Restricted: You do not have administrator authorization to access "${report.name}". Please contact ${users.find(u => u.role === 'admin')?.fullName || 'System Administrator'}.`);
+      return;
+    }
+
+    // Log report launch
+    if (currentUser) {
+      addAuditLog({
+        username: currentUser.username,
+        action: 'REPORT_LAUNCH',
+        details: `Executed report "${report.name}" (${report.id}) via ${launchMode.toUpperCase()} mode`,
+        type: 'launch',
+      });
+      setAuditLogs(getStoredAuditLogs());
+    }
+
     // If preview is explicitly requested or launch mode is preview, open modal
     if (explicitAction === 'preview' || launchMode === 'preview') {
       setSelectedReport(report);
@@ -74,7 +153,8 @@ export default function App() {
     }
 
     // Direct live Oracle route execution
-    const fullUrl = resolveReportUrl(report.url, serverUrl);
+    const targetRoute = customRoutes[report.id] || report.url;
+    const fullUrl = resolveReportUrl(targetRoute, serverUrl);
 
     if (launchMode === 'tab') {
       window.open(fullUrl, '_blank');
@@ -97,11 +177,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Filter categories and reports
+  // Filter categories and reports based on CURRENT USER'S RBAC PERMISSIONS + Search query + Dept + Status
+  const userPermittedCategories = useMemo<CategoryGroup[]>(() => {
+    return PORTAL_CATEGORIES.map((cat) => {
+      // Filter reports within category by user permission
+      const permittedReports = cat.reports.filter((r) => {
+        return hasReportAccess(currentUser, r.id);
+      });
+
+      if (permittedReports.length === 0) return null;
+
+      return {
+        ...cat,
+        reports: permittedReports,
+      };
+    }).filter((c): c is CategoryGroup => c !== null);
+  }, [currentUser]);
+
+  // Apply search and UI filters on top of permitted categories
   const filteredCategories = useMemo<CategoryGroup[]>(() => {
     const query = searchQuery.toLowerCase().trim();
 
-    return PORTAL_CATEGORIES.map((cat) => {
+    return userPermittedCategories.map((cat) => {
       // Category filter match
       if (selectedCategory !== 'all' && cat.id !== selectedCategory) {
         return null;
@@ -130,24 +227,24 @@ export default function App() {
         reports: matchingReports,
       };
     }).filter((c): c is CategoryGroup => c !== null);
-  }, [searchQuery, selectedCategory, statusFilter]);
+  }, [userPermittedCategories, searchQuery, selectedCategory, statusFilter]);
 
-  // Total and live stats
-  const allReports = useMemo(() => {
-    return PORTAL_CATEGORIES.flatMap((c) => c.reports);
-  }, []);
+  // Total and live stats for user's accessible scope
+  const userAllReports = useMemo(() => {
+    return userPermittedCategories.flatMap((c) => c.reports);
+  }, [userPermittedCategories]);
 
-  const liveReports = useMemo(() => {
-    return allReports.filter((r) => r.status === 'live');
-  }, [allReports]);
+  const userLiveReports = useMemo(() => {
+    return userAllReports.filter((r) => r.status === 'live');
+  }, [userAllReports]);
 
   const popularReports = useMemo(() => {
-    return allReports.filter((r) => r.isPopular && r.status === 'live');
-  }, [allReports]);
+    return userAllReports.filter((r) => r.isPopular && r.status === 'live');
+  }, [userAllReports]);
 
   const favoriteReportsList = useMemo(() => {
-    return allReports.filter((r) => favorites.includes(r.id));
-  }, [allReports, favorites]);
+    return userAllReports.filter((r) => favorites.includes(r.id));
+  }, [userAllReports, favorites]);
 
   return (
     <div className="min-h-screen bg-[#F1F5F9] text-slate-900 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
@@ -161,10 +258,16 @@ export default function App() {
         setScreenFit={setScreenFit}
         onOpenCodeExport={() => setIsCodeExportOpen(true)}
         onOpenServerSettings={() => setIsServerSettingsOpen(true)}
+        onOpenAdminPortal={() => setIsAdminPortalOpen(true)}
+        onOpenLoginModal={() => setIsLoginModalOpen(true)}
+        currentUser={currentUser}
+        users={users}
+        onSwitchUser={handleUserChange}
+        onLogout={handleLogout}
         serverUrl={serverUrl}
         launchMode={launchMode}
-        liveCount={liveReports.length}
-        totalCount={allReports.length}
+        liveCount={userLiveReports.length}
+        totalCount={userAllReports.length}
       />
 
       {/* Main Container with 18.5" Display Fit Wrapper */}
@@ -183,18 +286,21 @@ export default function App() {
             onSelectReport={handleSelectReport}
             serverUrl={serverUrl}
             launchMode={launchMode}
+            customRoutes={customRoutes}
           />
 
           {/* Metrics & Filter Bar */}
           <MetricsBar
-            totalModules={allReports.length}
-            liveModules={liveReports.length}
-            upcomingModules={allReports.length - liveReports.length}
+            totalModules={userAllReports.length}
+            liveModules={userLiveReports.length}
+            upcomingModules={userAllReports.length - userLiveReports.length}
             selectedCategory={selectedCategory}
             setSelectedCategory={setSelectedCategory}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
-            categories={PORTAL_CATEGORIES.map((c) => ({ id: c.id, name: c.name }))}
+            categories={userPermittedCategories.map((c) => ({ id: c.id, name: c.name }))}
+            currentUser={currentUser}
+            onOpenAdminPortal={() => setIsAdminPortalOpen(true)}
           />
 
           {/* Grid of Department Categories (Engineered for 3-columns on 18.5" desktop displays) */}
@@ -209,26 +315,44 @@ export default function App() {
                   onToggleFavorite={toggleFavorite}
                   serverUrl={serverUrl}
                   launchMode={launchMode}
+                  customRoutes={customRoutes}
                 />
               ))}
             </div>
           ) : (
             <div className="text-center py-16 px-4 rounded-xl border border-dashed border-slate-300 bg-white shadow-sm">
               <Layers className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-              <h3 className="text-sm font-bold text-slate-800">No matching reports found</h3>
+              <h3 className="text-sm font-bold text-slate-800">
+                {userAllReports.length === 0 
+                  ? 'No Reports Assigned to Your User Account' 
+                  : 'No matching reports found'}
+              </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-                Try searching for a different keyword like "sales", "despatch", "costing", or clear your filter.
+                {userAllReports.length === 0
+                  ? 'Your administrator has not assigned any active report permissions to this login handle. Sign in as Admin to assign permissions.'
+                  : 'Try searching for a different keyword or resetting your category filter.'}
               </p>
-              <button
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedCategory('all');
-                  setStatusFilter('all');
-                }}
-                className="mt-4 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-colors"
-              >
-                Reset All Filters
-              </button>
+              
+              {userAllReports.length === 0 ? (
+                <button
+                  onClick={() => setIsAdminPortalOpen(true)}
+                  className="mt-4 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition-colors flex items-center gap-1.5 mx-auto"
+                >
+                  <Sliders className="w-4 h-4" />
+                  <span>Open Admin RBAC Matrix</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategory('all');
+                    setStatusFilter('all');
+                  }}
+                  className="mt-4 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-colors"
+                >
+                  Reset All Filters
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -243,7 +367,7 @@ export default function App() {
             </span>
             <span className="text-slate-300">&bull;</span>
             <span className="font-mono text-slate-600">
-              Oracle 11g Reports Engine • FSRV
+              Oracle 11g Host: http://192.168.100.202:8080
             </span>
             <span className="text-slate-300">&bull;</span>
             <span className="hidden sm:inline-block text-slate-500">
@@ -252,12 +376,25 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-4">
+            {currentUser?.role === 'admin' && (
+              <>
+                <button
+                  onClick={() => setIsAdminPortalOpen(true)}
+                  className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 transition-colors"
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                  <span>Admin RBAC Control</span>
+                </button>
+                <span className="text-slate-300">&bull;</span>
+              </>
+            )}
+
             <button
               onClick={() => setIsServerSettingsOpen(true)}
               className="text-slate-600 hover:text-blue-600 font-medium flex items-center gap-1 transition-colors"
             >
               <Server className="w-3.5 h-3.5" />
-              <span>Server Host ({serverUrl ? serverUrl : 'Auto/Relative'})</span>
+              <span>Server Host (8080)</span>
             </button>
             <span className="text-slate-300">&bull;</span>
             <button
@@ -265,7 +402,7 @@ export default function App() {
               className="text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 transition-colors"
             >
               <Terminal className="w-3.5 h-3.5" />
-              <span>Copy templates/menu.html</span>
+              <span>Flask RBAC Code</span>
             </button>
           </div>
         </div>
@@ -276,6 +413,7 @@ export default function App() {
         report={selectedReport}
         onClose={() => setSelectedReport(null)}
         serverUrl={serverUrl}
+        customRoutes={customRoutes}
       />
 
       {/* Flask/Jinja2 Code Exporter Modal */}
@@ -293,7 +431,33 @@ export default function App() {
         launchMode={launchMode}
         setLaunchMode={setLaunchMode}
       />
+
+      {/* Role-Based Access Control Admin Suite */}
+      <AdminPortal
+        isOpen={isAdminPortalOpen}
+        onClose={() => setIsAdminPortalOpen(false)}
+        users={users}
+        setUsers={setUsers}
+        currentUser={currentUser || users[0]}
+        categories={PORTAL_CATEGORIES}
+        serverUrl={serverUrl}
+        setServerUrl={setServerUrl}
+        auditLogs={auditLogs}
+        customRoutes={customRoutes}
+        setCustomRoutes={setCustomRoutes}
+      />
+
+      {/* Login Screen / Modal */}
+      <LoginModal
+        isOpen={isLoginModalOpen || currentUser === null}
+        onClose={() => currentUser !== null && setIsLoginModalOpen(false)}
+        users={users}
+        onLoginSuccess={(user) => {
+          handleUserChange(user);
+          setIsLoginModalOpen(false);
+        }}
+        isEnforced={currentUser === null}
+      />
     </div>
   );
 }
-

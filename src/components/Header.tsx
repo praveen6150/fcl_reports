@@ -7,13 +7,16 @@ import {
   Monitor, 
   Moon, 
   Sun, 
-  Sparkles,
-  ShieldCheck,
-  ExternalLink,
-  Activity,
-  FileSpreadsheet
+  Sparkles, 
+  ShieldCheck, 
+  ExternalLink, 
+  Activity, 
+  FileSpreadsheet,
+  Sliders,
+  Users
 } from 'lucide-react';
-import { ThemeMode, ScreenFitMode } from '../types';
+import { ThemeMode, ScreenFitMode, UserAccount } from '../types';
+import { UserSwitcherMenu } from './UserSwitcherMenu';
 
 interface HeaderProps {
   searchQuery: string;
@@ -24,6 +27,12 @@ interface HeaderProps {
   setScreenFit: (f: ScreenFitMode) => void;
   onOpenCodeExport: () => void;
   onOpenServerSettings: () => void;
+  onOpenAdminPortal: () => void;
+  onOpenLoginModal: () => void;
+  currentUser: UserAccount | null;
+  users: UserAccount[];
+  onSwitchUser: (user: UserAccount) => void;
+  onLogout: () => void;
   serverUrl: string;
   launchMode: 'direct' | 'tab' | 'preview';
   liveCount: number;
@@ -39,16 +48,24 @@ export function Header({
   setScreenFit,
   onOpenCodeExport,
   onOpenServerSettings,
+  onOpenAdminPortal,
+  onOpenLoginModal,
+  currentUser,
+  users,
+  onSwitchUser,
+  onLogout,
   serverUrl,
   launchMode,
   liveCount,
   totalCount,
 }: HeaderProps) {
+  const isAdmin = currentUser?.role === 'admin';
+
   return (
     <header className="sticky top-0 z-40 w-full bg-[#0F172A] border-b border-slate-800 shadow-md">
-      <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
         {/* Brand identity with Portal v2.0 badge */}
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3">
           <FalconLogo />
           <div className="hidden lg:block h-6 w-px bg-slate-800" />
           <div className="hidden sm:flex items-center gap-2">
@@ -56,13 +73,13 @@ export function Header({
               Portal v2.0
             </span>
             <span className="text-[11px] text-slate-400 font-mono hidden xl:inline">
-              FSRV Engine • LAN 192.168.100.202:8080
+              Port 8080 Active &bull; Oracle 11g
             </span>
           </div>
         </div>
 
         {/* Search Bar */}
-        <div className="flex items-center gap-2.5 flex-1 max-w-lg mx-auto sm:mx-0">
+        <div className="flex items-center gap-2.5 flex-1 max-w-md mx-auto sm:mx-0 order-3 sm:order-2 w-full sm:w-auto">
           <div className="relative w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
@@ -87,33 +104,35 @@ export function Header({
           </div>
         </div>
 
-        {/* Action Controls & Sync Status */}
-        <div className="flex items-center gap-3">
-          {/* Last Sync Indicator from Design */}
-          <div className="hidden md:flex flex-col text-right">
-            <p className="text-[9.5px] uppercase font-bold text-slate-400 tracking-wider">
-              Last Sync
-            </p>
-            <p className="text-[11px] font-medium text-slate-300">
-              Today, 14:45:02
-            </p>
-          </div>
-
-          <div className="h-6 w-px bg-slate-800 hidden md:block" />
+        {/* Action Controls, RBAC and Profile */}
+        <div className="flex items-center gap-2.5 order-2 sm:order-3">
+          
+          {/* Admin RBAC Portal Trigger (Highlighted for Admin) */}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdminPortal}
+              title="Open Role-Based Access Control Admin Suite"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm transition-all animate-pulse duration-1000 cursor-pointer"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Admin RBAC</span>
+            </button>
+          )}
 
           {/* Server Connection Status & Config Button */}
           <button
             type="button"
             onClick={onOpenServerSettings}
-            title="Configure Falcon Oracle 11g / Flask Server Connection and Launch Mode"
-            className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-blue-500 text-[11px] font-mono text-slate-300 transition-all cursor-pointer group"
+            title="Configure Falcon Oracle 11g / Flask Server Connection"
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-blue-500 text-[11px] font-mono text-slate-300 transition-all cursor-pointer group"
           >
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
             <Server className="w-3 h-3 text-slate-400 group-hover:text-blue-400" />
-            <span className="text-slate-400 font-sans hidden lg:inline">Oracle:</span>
+            <span className="text-slate-400 font-sans hidden lg:inline">Port 8080:</span>
             <span className="text-emerald-400 font-bold">
               {launchMode === 'preview' ? 'PREVIEW' : 'LIVE'}
             </span>
@@ -127,27 +146,40 @@ export function Header({
               );
             }}
             title="Toggle 18.5-inch Monitor Optimized Layout (1366x768 frame)"
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+            className={`hidden sm:flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
               screenFit === '18.5-standard'
                 ? 'bg-blue-600/20 text-blue-400 border-blue-500/40'
                 : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-slate-200'
             }`}
           >
             <Monitor className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">18.5" Fit</span>
+            <span className="hidden xl:inline">18.5" Fit</span>
           </button>
 
-          {/* Export Code / Master Report Button */}
+          {/* Export Code Button */}
           <button
             onClick={onOpenCodeExport}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm hover:shadow transition-all active:scale-95"
-            title="View & Export modernized templates/menu.html and main.py"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
+            title="View & Export Flask/Oracle code with RBAC"
           >
-            <Code2 className="w-3.5 h-3.5" />
-            <span>Flask Code / Templates</span>
+            <Code2 className="w-3.5 h-3.5 text-blue-400" />
+            <span className="hidden md:inline">Flask Code</span>
           </button>
+
+          <div className="h-6 w-px bg-slate-800" />
+
+          {/* User Account / Switcher Profile */}
+          <UserSwitcherMenu
+            currentUser={currentUser}
+            users={users}
+            onSwitchUser={onSwitchUser}
+            onLogout={onLogout}
+            onOpenAdminPortal={onOpenAdminPortal}
+            onOpenLoginModal={onOpenLoginModal}
+          />
         </div>
       </div>
     </header>
   );
 }
+

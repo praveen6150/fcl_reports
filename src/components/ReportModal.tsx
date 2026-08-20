@@ -23,14 +23,16 @@ interface ReportModalProps {
   report: ReportItem | null;
   onClose: () => void;
   serverUrl?: string;
+  customRoutes?: Record<string, string>;
 }
 
 import { resolveReportUrl } from '../utils/serverConfig';
 
-export function ReportModal({ report, onClose, serverUrl }: ReportModalProps) {
+export function ReportModal({ report, onClose, serverUrl, customRoutes = {} }: ReportModalProps) {
   if (!report) return null;
 
-  const fullLiveUrl = resolveReportUrl(report.url, serverUrl);
+  const reportRoute = customRoutes[report.id] || report.url;
+  const fullLiveUrl = resolveReportUrl(reportRoute, serverUrl);
   const [viewMode, setViewMode] = useState<'demo-data' | 'live-frame'>('demo-data');
 
   // Filter state for simulated report view

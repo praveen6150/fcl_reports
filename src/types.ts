@@ -11,6 +11,7 @@ export interface ReportItem {
   iconName: string;
   tags: string[];
   isPopular?: boolean;
+  divisionScope?: string;
 }
 
 export interface CategoryGroup {
@@ -25,3 +26,29 @@ export interface CategoryGroup {
 export type ThemeMode = 'dark' | 'light' | 'midnight';
 export type ScreenFitMode = '18.5-standard' | 'fluid-wide' | 'compact-fit';
 export type LaunchAction = 'direct' | 'preview' | 'tab';
+
+export type UserRole = 'admin' | 'sales' | 'production' | 'accounts' | 'logistics' | 'custom';
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
+  department: string;
+  email: string;
+  password?: string;
+  allowedReportIds: string[] | '*'; // '*' means unrestricted full access
+  active: boolean;
+  avatarColor: string;
+  lastLogin?: string;
+  createdAt?: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  timestamp: string;
+  username: string;
+  action: string;
+  details: string;
+  type: 'auth' | 'permission' | 'launch' | 'system';
+}
