@@ -5,8 +5,14 @@ import { CategoryCard } from './components/CategoryCard';
 import { QuickLauncher } from './components/QuickLauncher';
 import { ReportModal } from './components/ReportModal';
 import { CodeExportModal } from './components/CodeExportModal';
+import { ServerSettingsModal } from './components/ServerSettingsModal';
 import { PORTAL_CATEGORIES, SYSTEM_METRICS } from './data/portalData';
 import { ReportItem, ThemeMode, ScreenFitMode, CategoryGroup } from './types';
+import { 
+  getStoredServerUrl, 
+  getStoredLaunchMode, 
+  resolveReportUrl 
+} from './utils/serverConfig';
 import { 
   Building2, 
   Sparkles, 
@@ -17,7 +23,10 @@ import {
   Terminal,
   ShieldCheck,
   Zap,
-  Info
+  Info,
+  Server,
+  ExternalLink,
+  CheckCircle2
 } from 'lucide-react';
 
 export default function App() {
@@ -28,6 +37,11 @@ export default function App() {
   const [screenFit, setScreenFit] = useState<ScreenFitMode>('18.5-standard');
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [isCodeExportOpen, setIsCodeExportOpen] = useState(false);
+  const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+
+  // Server URL & Launch mode configuration
+  const [serverUrl, setServerUrl] = useState<string>(() => getStoredServerUrl());
+  const [launchMode, setLaunchMode] = useState<'direct' | 'tab' | 'preview'>(() => getStoredLaunchMode());
 
   // Favorites state persisted in localStorage
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -49,6 +63,25 @@ export default function App() {
     setFavorites((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+  };
+
+  // Central report selection and launch handler
+  const handleSelectReport = (report: ReportItem, explicitAction?: 'live' | 'preview') => {
+    // If preview is explicitly requested or launch mode is preview, open modal
+    if (explicitAction === 'preview' || launchMode === 'preview') {
+      setSelectedReport(report);
+      return;
+    }
+
+    // Direct live Oracle route execution
+    const fullUrl = resolveReportUrl(report.url, serverUrl);
+
+    if (launchMode === 'tab') {
+      window.open(fullUrl, '_blank');
+    } else {
+      // Direct navigation
+      window.location.href = fullUrl;
+    }
   };
 
   // Keyboard shortcut listener (Ctrl+K or /)
@@ -127,6 +160,9 @@ export default function App() {
         screenFit={screenFit}
         setScreenFit={setScreenFit}
         onOpenCodeExport={() => setIsCodeExportOpen(true)}
+        onOpenServerSettings={() => setIsServerSettingsOpen(true)}
+        serverUrl={serverUrl}
+        launchMode={launchMode}
         liveCount={liveReports.length}
         totalCount={allReports.length}
       />
@@ -144,7 +180,9 @@ export default function App() {
           <QuickLauncher
             favoriteReports={favoriteReportsList}
             popularReports={popularReports}
-            onSelectReport={(r) => setSelectedReport(r)}
+            onSelectReport={handleSelectReport}
+            serverUrl={serverUrl}
+            launchMode={launchMode}
           />
 
           {/* Metrics & Filter Bar */}
@@ -166,9 +204,11 @@ export default function App() {
                 <CategoryCard
                   key={category.id}
                   category={category}
-                  onSelectReport={(r) => setSelectedReport(r)}
+                  onSelectReport={handleSelectReport}
                   favorites={favorites}
                   onToggleFavorite={toggleFavorite}
+                  serverUrl={serverUrl}
+                  launchMode={launchMode}
                 />
               ))}
             </div>
@@ -213,16 +253,20 @@ export default function App() {
 
           <div className="flex items-center gap-4">
             <button
+              onClick={() => setIsServerSettingsOpen(true)}
+              className="text-slate-600 hover:text-blue-600 font-medium flex items-center gap-1 transition-colors"
+            >
+              <Server className="w-3.5 h-3.5" />
+              <span>Server Host ({serverUrl ? serverUrl : 'Auto/Relative'})</span>
+            </button>
+            <span className="text-slate-300">&bull;</span>
+            <button
               onClick={() => setIsCodeExportOpen(true)}
               className="text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 transition-colors"
             >
               <Terminal className="w-3.5 h-3.5" />
               <span>Copy templates/menu.html</span>
             </button>
-            <span className="text-slate-300">&bull;</span>
-            <div className="text-[11px] font-mono text-slate-500">
-              LAN Host: 192.168.100.202:8080
-            </div>
           </div>
         </div>
       </footer>
@@ -231,6 +275,7 @@ export default function App() {
       <ReportModal
         report={selectedReport}
         onClose={() => setSelectedReport(null)}
+        serverUrl={serverUrl}
       />
 
       {/* Flask/Jinja2 Code Exporter Modal */}
@@ -238,6 +283,17 @@ export default function App() {
         isOpen={isCodeExportOpen}
         onClose={() => setIsCodeExportOpen(false)}
       />
+
+      {/* Live Server Host and Launch Mode Settings Modal */}
+      <ServerSettingsModal
+        isOpen={isServerSettingsOpen}
+        onClose={() => setIsServerSettingsOpen(false)}
+        serverUrl={serverUrl}
+        setServerUrl={setServerUrl}
+        launchMode={launchMode}
+        setLaunchMode={setLaunchMode}
+      />
     </div>
   );
 }
+

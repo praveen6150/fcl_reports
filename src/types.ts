@@ -24,3 +24,4 @@ export interface CategoryGroup {
 
 export type ThemeMode = 'dark' | 'light' | 'midnight';
 export type ScreenFitMode = '18.5-standard' | 'fluid-wide' | 'compact-fit';
+export type LaunchAction = 'direct' | 'preview' | 'tab';

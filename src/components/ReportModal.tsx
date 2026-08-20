@@ -22,10 +22,16 @@ import { getReportIcon } from './CategoryCard';
 interface ReportModalProps {
   report: ReportItem | null;
   onClose: () => void;
+  serverUrl?: string;
 }
 
-export function ReportModal({ report, onClose }: ReportModalProps) {
+import { resolveReportUrl } from '../utils/serverConfig';
+
+export function ReportModal({ report, onClose, serverUrl }: ReportModalProps) {
   if (!report) return null;
+
+  const fullLiveUrl = resolveReportUrl(report.url, serverUrl);
+  const [viewMode, setViewMode] = useState<'demo-data' | 'live-frame'>('demo-data');
 
   // Filter state for simulated report view
   const [fromDate, setFromDate] = useState('2026-08-01');
@@ -69,18 +75,29 @@ export function ReportModal({ report, onClose }: ReportModalProps) {
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Route: <code className="font-mono text-blue-400">{report.url}</code> &bull; Falcon Chemicals (L.L.C.)
+                Route: <code className="font-mono text-blue-400">{report.url}</code> &bull; Target: <span className="font-mono text-emerald-400">{fullLiveUrl}</span>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Direct Open Live Report Primary Button */}
+            <a
+              href={fullLiveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm hover:shadow transition-all"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Launch Live Report in Tab</span>
+            </a>
+
             <button
               onClick={() => window.print()}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print Preview</span>
+              <span>Print</span>
             </button>
             <button
               onClick={onClose}
@@ -91,65 +108,129 @@ export function ReportModal({ report, onClose }: ReportModalProps) {
           </div>
         </div>
 
-        {/* Modal Filter Control Toolbar */}
-        <div className="px-5 py-2.5 bg-slate-950/60 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 font-semibold">From:</span>
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none focus:border-blue-500"
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 font-semibold">To:</span>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none focus:border-blue-500"
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 font-semibold">Division:</span>
-              <select
-                value={selectedDivision}
-                onChange={(e) => setSelectedDivision(e.target.value)}
-                className="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none focus:border-blue-500"
-              >
-                <option value="ALL">-- ALL DIVISIONS --</option>
-                <option value="PAINT">PAINT &amp; COATINGS</option>
-                <option value="RESIN">SYNTHETIC RESINS</option>
-                <option value="POLY">POLYURETHANE</option>
-                <option value="CONST">CONSTRUCTION CHEMICALS</option>
-                <option value="AERO">AEROSOL DIVISION</option>
-              </select>
-            </div>
+        {/* Live vs Simulation Notice & Mode Switcher */}
+        <div className="px-5 py-2.5 bg-blue-950/40 border-b border-blue-900/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-blue-200">
+            <Info className="w-4 h-4 text-blue-400 shrink-0" />
+            <span>
+              <strong>Note:</strong> To view real-time data directly from your Oracle 11g database, click <strong>Launch Live Report</strong> or switch to <strong>Live Server Frame</strong>.
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                placeholder="Filter grid data..."
-                value={filterQuery}
-                onChange={(e) => setFilterQuery(e.target.value)}
-                className="pl-8 pr-3 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none w-44 focus:w-60 transition-all focus:border-blue-500"
-              />
-            </div>
-            <button className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded text-xs transition-colors flex items-center gap-1">
-              <RefreshCw className="w-3 h-3" /> Refresh
+          <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setViewMode('demo-data')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                viewMode === 'demo-data'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Simulated Demo Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('live-frame')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+                viewMode === 'live-frame'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              Live Server Frame (iFrame)
             </button>
           </div>
         </div>
 
-        {/* Modal Dynamic Report Body Simulation */}
+        {/* Modal Filter Control Toolbar (only for demo-data view) */}
+        {viewMode === 'demo-data' && (
+          <div className="px-5 py-2.5 bg-slate-950/60 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 font-semibold">From:</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none focus:border-blue-500"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 font-semibold">To:</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none focus:border-blue-500"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 font-semibold">Division:</span>
+                <select
+                  value={selectedDivision}
+                  onChange={(e) => setSelectedDivision(e.target.value)}
+                  className="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none focus:border-blue-500"
+                >
+                  <option value="ALL">-- ALL DIVISIONS --</option>
+                  <option value="PAINT">PAINT &amp; COATINGS</option>
+                  <option value="RESIN">SYNTHETIC RESINS</option>
+                  <option value="POLY">POLYURETHANE</option>
+                  <option value="CONST">CONSTRUCTION CHEMICALS</option>
+                  <option value="AERO">AEROSOL DIVISION</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  placeholder="Filter grid data..."
+                  value={filterQuery}
+                  onChange={(e) => setFilterQuery(e.target.value)}
+                  className="pl-8 pr-3 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-200 outline-none w-44 focus:w-60 transition-all focus:border-blue-500"
+                />
+              </div>
+              <button className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded text-xs transition-colors flex items-center gap-1">
+                <RefreshCw className="w-3 h-3" /> Refresh
+              </button>
+            </div>
+          </div>
+        )}
+
+
+        {/* Modal Dynamic Report Body Simulation or Live Frame */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
-          {/* DIVISION SALES REPORT VIEW */}
-          {report.id === 'div-sales' && (
+          {viewMode === 'live-frame' ? (
+            <div className="w-full h-full flex flex-col min-h-[60vh] space-y-3">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-950 border border-slate-800">
+                <div className="flex items-center gap-2 text-xs text-slate-300">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  <span>Target Server URL: <strong className="text-emerald-400 font-mono">{fullLiveUrl}</strong></span>
+                </div>
+                <a
+                  href={fullLiveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-semibold flex items-center gap-1 transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Open in Full Tab</span>
+                </a>
+              </div>
+              <iframe
+                src={fullLiveUrl}
+                title={report.name}
+                className="w-full flex-1 min-h-[55vh] rounded-lg border border-slate-700 bg-white"
+              />
+            </div>
+          ) : (
+            <>
+              {/* DIVISION SALES REPORT VIEW */}
+              {report.id === 'div-sales' && (
             <div className="space-y-4">
               {/* Summary KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -507,6 +588,8 @@ export function ReportModal({ report, onClose }: ReportModalProps) {
                 </table>
               </div>
             </div>
+          )}
+          </>
           )}
         </div>
 

@@ -23,6 +23,9 @@ interface HeaderProps {
   screenFit: ScreenFitMode;
   setScreenFit: (f: ScreenFitMode) => void;
   onOpenCodeExport: () => void;
+  onOpenServerSettings: () => void;
+  serverUrl: string;
+  launchMode: 'direct' | 'tab' | 'preview';
   liveCount: number;
   totalCount: number;
 }
@@ -35,6 +38,9 @@ export function Header({
   screenFit,
   setScreenFit,
   onOpenCodeExport,
+  onOpenServerSettings,
+  serverUrl,
+  launchMode,
   liveCount,
   totalCount,
 }: HeaderProps) {
@@ -95,15 +101,23 @@ export function Header({
 
           <div className="h-6 w-px bg-slate-800 hidden md:block" />
 
-          {/* Server Connection Status */}
-          <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-[11px] font-mono text-slate-300">
+          {/* Server Connection Status & Config Button */}
+          <button
+            type="button"
+            onClick={onOpenServerSettings}
+            title="Configure Falcon Oracle 11g / Flask Server Connection and Launch Mode"
+            className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-blue-500 text-[11px] font-mono text-slate-300 transition-all cursor-pointer group"
+          >
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            <span className="text-slate-400">Oracle 11g</span>
-            <span className="text-emerald-400 font-bold">ONLINE</span>
-          </div>
+            <Server className="w-3 h-3 text-slate-400 group-hover:text-blue-400" />
+            <span className="text-slate-400 font-sans hidden lg:inline">Oracle:</span>
+            <span className="text-emerald-400 font-bold">
+              {launchMode === 'preview' ? 'PREVIEW' : 'LIVE'}
+            </span>
+          </button>
 
           {/* 18.5" Fit Toggle */}
           <button
